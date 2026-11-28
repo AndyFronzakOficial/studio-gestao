@@ -11,6 +11,7 @@ import { useApp } from '@/contexto/ContextoApp'
 import { Botao, Campo, Cartao, Entrada, Dica, Interruptor } from '@/componentes/ui'
 import { baixarArquivo, redimensionarImagem } from '@/lib/arquivos'
 import { dataCurta, moeda } from '@/lib/formatadores'
+import { criarDadosExemplo } from '@/lib/semente'
 import type { Banco } from '@/lib/tipos'
 
 export function Configuracoes() {
@@ -45,17 +46,29 @@ export function Configuracoes() {
     }
   }
 
-  const resetarDados = () => {
+  /** carrega a demonstração "Studio Aurora" (dados de exemplo) */
+  const carregarDemo = () => {
+    atualizar(b => { Object.assign(b, criarDadosExemplo()) })
+    avisar('Dados de exemplo carregados! Explore o sistema e depois use "Começar do zero".')
+  }
+
+  /** apaga TODOS os cadastros e mantém apenas configurações + listas — modo produção */
+  const comecarDoZero = () => {
     atualizar(b => {
-      const semente = JSON.parse(JSON.stringify({
-        configuracoes: { ...b.configuracoes, primeirosPassosDispensado: false },
-        listas: b.listas,
-      }))
-      void semente
+      b.clientes = []
+      b.projetos = []
+      b.compromissos = []
+      b.transacoes = []
+      b.aReceber = []
+      b.aPagar = []
+      b.fixas = []
+      b.contratos = []
+      b.catalogo = []
+      b.galerias = []
+      b.entregas = []
+      b.configuracoes.primeirosPassosDispensado = false
     })
-    // reset completo: recarrega a semente
-    localStorage.removeItem('studio-gestao:v1')
-    window.location.reload()
+    avisar('Tudo limpo! Agora é só cadastrar seus dados de verdade.')
   }
 
   return (
@@ -210,24 +223,29 @@ export function Configuracoes() {
           {/* backup */}
           <div className="flex flex-wrap gap-2">
             <Botao variante="contorno" icone={<Download className="size-4" />} onClick={exportarBackup}>Exportar backup (JSON)</Botao>
-            <input
-              ref={inputBackup}
-              type="file"
-              accept="application/json"
-              className="hidden"
-              onChange={e => { const f = e.target.files?.[0]; if (f) void importarBackup(f); e.target.value = '' }}
-            />
-            <Botao variante="contorno" icone={<Upload className="size-4" />} onClick={() => inputBackup.current?.click()}>
+            <Botao
+              variante="contorno"
+              icone={<Upload className="size-4" />}
+              onClick={() => inputBackup.current?.click()}
+            >
               Importar backup
+            </Botao>
+            <Botao
+              variante="suave"
+              onClick={() => {
+                if (window.confirm('Apagar TODOS os cadastros (clientes, projetos, financeiro, contratos...) e começar do zero? As configurações são mantidas.')) comecarDoZero()
+              }}
+            >
+              Começar do zero (produção)
             </Botao>
             <Botao
               variante="perigo"
               icone={<RefreshCw className="size-4" />}
               onClick={() => {
-                if (window.confirm('Restaurar os dados de exemplo? Tudo que você cadastrou será substituído.')) resetarDados()
+                if (window.confirm('Carregar a demonstração "Studio Aurora"? Tudo que você cadastrou será substituído pelos dados de exemplo.')) carregarDemo()
               }}
             >
-              Resetar dados de exemplo
+              Carregar dados de exemplo (demo)
             </Botao>
           </div>
         </Cartao>

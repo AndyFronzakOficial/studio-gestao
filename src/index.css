@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   Variáveis de tema — escuro é o padrão (primeiro mobile / dark-first)
+   Para o modo claro, o <html> recebe a classe "claro".
+   ============================================================ */
+:root {
+  --cor-fundo: 9 13 22;        /* fundo geral do app */
+  --cor-painel: 15 21 34;      /* cartões e painéis */
+  --cor-elevado: 23 31 48;     /* superfícies internas (inputs, abas) */
+  --cor-linha: 37 46 67;       /* bordas */
+  --cor-tinta: 226 232 240;    /* texto principal */
+  --cor-suave: 148 163 184;    /* texto secundário */
+  --cor-marca: 47 129 246;     /* azul da marca */
+  --cor-marca-forte: 29 91 214;
+}
+
+html.claro {
+  --cor-fundo: 241 243 247;
+  --cor-painel: 255 255 255;
+  --cor-elevado: 246 248 251;
+  --cor-linha: 225 230 239;
+  --cor-tinta: 15 23 42;
+  --cor-suave: 100 116 139;
+  --cor-marca: 37 99 235;
+  --cor-marca-forte: 29 78 216;
+}
+
+html, body { height: 100%; }
+
+body {
+  @apply bg-fundo text-tinta antialiased;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 14.5px;
+}
+
+::placeholder { @apply text-suave/60; }
+
+/* Barra de rolagem discreta */
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-thumb { background: rgb(var(--cor-linha)); border-radius: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* Números alinhados (valores financeiros) */
+@layer utilities {
+  .tabular { font-variant-numeric: tabular-nums; }
+}

@@ -1,0 +1,20 @@
+# dependências
+node_modules/
+
+# build
+dist/
+.vite/
+
+# variáveis de ambiente (nunca versionar!)
+.env
+.env.local
+.env.*.local
+
+# vercel
+.vercel/
+
+# sistema / editor
+.DS_Store
+*.local
+.idea/
+.vscode/

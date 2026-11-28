@@ -173,6 +173,10 @@ export interface Entrega {
   mensagem: string
   fotos: FotoItem[]
   criado: string
+  /** link personalizado da entrega (parte da URL pública) */
+  slug?: string
+  /** avaliação do cliente por foto: 'gostei' | 'nao_gostei' */
+  feedback?: Record<string, 'gostei' | 'nao_gostei'>
   driveEnviado?: boolean
 }
 

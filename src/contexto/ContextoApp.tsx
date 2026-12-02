@@ -11,6 +11,7 @@ import { supabase, supabaseConfigurado } from '@/lib/supabase'
 import { carregarDoSupabase, enviarParaSupabase } from '@/lib/sincronizacao'
 import { mesAtual, novoId } from '@/lib/formatadores'
 import type { Banco } from '@/lib/tipos'
+import { resguardarGaleriasLocais } from '@/lib/recuperacaoGalerias'
 
 const CHAVE_STORAGE = 'studio-gestao:v1'
 const CHAVE_SYNC = 'studio-gestao:ult-sync'
@@ -91,6 +92,10 @@ export function ProvedorApp({ children }: { children: ReactNode }) {
       try {
         const remoto = await carregarDoSupabase()
         if (ativo && remoto && (publico || (remoto.configuracoes && remoto.listas))) {
+          // Copia as galerias pendentes ANTES de substituir o cache pelo remoto.
+          // O backup é feito fora do updater React (que precisa ser puro).
+          const brutoLocal = localStorage.getItem(CHAVE_STORAGE)
+          if (!publico && brutoLocal) resguardarGaleriasLocais(JSON.parse(brutoLocal) as Banco, remoto)
           setBanco(anterior => ({ ...remoto, configuracoes: remoto.configuracoes ?? anterior.configuracoes, listas: remoto.listas ?? anterior.listas }))
           primeiroCarregamento.current = true
         }

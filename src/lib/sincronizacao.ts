@@ -9,15 +9,7 @@
    ============================================================ */
 import { supabase } from './supabase'
 import type { Banco } from './tipos'
-
-/** converte camelCase → snake_case (padrão das colunas no Supabase) */
-function paraSnake(obj: Record<string, unknown>): Record<string, unknown> {
-  const saida: Record<string, unknown> = {}
-  for (const [chave, valor] of Object.entries(obj)) {
-    saida[chave.replace(/[A-Z]/g, letra => '_' + letra.toLowerCase())] = valor
-  }
-  return saida
-}
+import { paraLinhaSupabase } from './dadosSupabase'
 
 /** converte snake_case → camelCase */
 function paraCamel<T>(obj: Record<string, unknown>): T {
@@ -78,10 +70,11 @@ export async function enviarParaSupabase(banco: Banco): Promise<void> {
     const idsLocais = linhas.map(l => String(l.id))
 
     // 1) remover registros que existiam lá e não existem mais aqui
-    const { data: remotas } = await supabase.from(tabela).select('id')
+    const { data: remotas, error: erroLeitura } = await supabase.from(tabela).select('id')
+    if (erroLeitura) throw new Error(`${tabela} (consultar): ${erroLeitura.message}`)
     const idsRemotas = (remotas ?? []).map(r => String(r.id))
     const paraRemover = idsRemotas.filter(id => !idsLocais.includes(id))
-    if (paraRemover.length) {
+    if (paraRemover.length && tabela !== 'galerias') {
       const { error } = await supabase.from(tabela).delete().in('id', paraRemover)
       if (error) throw new Error(`${tabela} (remover): ${error.message}`)
     }
@@ -96,7 +89,7 @@ export async function enviarParaSupabase(banco: Banco): Promise<void> {
       for (const grupo of [novos, existentes]) {
         if (!grupo.length) continue
         const corpo = grupo.map(l => {
-          const row = paraSnake(l)
+          const row = paraLinhaSupabase(l)
           if (grupo === existentes && (tabela === 'galerias' || tabela === 'entregas')) {
             delete row.feedback
             if (tabela === 'galerias') delete row.selecionadas

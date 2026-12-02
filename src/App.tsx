@@ -1,9 +1,13 @@
 /* ============================================================
    Studio Gestão — Rotas do aplicativo
+   Área do estúdio protegida por login (Supabase Auth ou acesso
+   local). As páginas públicas (cliente) continuam abertas.
    ============================================================ */
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { ProvedorApp } from '@/contexto/ContextoApp'
+import { ProvedorAuth, useAuth } from '@/contexto/ContextoAuth'
 import { Layout } from '@/componentes/Layout'
+import { Login } from '@/paginas/Login'
 import { Dashboard } from '@/paginas/Dashboard'
 import { Clientes } from '@/paginas/Clientes'
 import { Projetos } from '@/paginas/Projetos'
@@ -22,38 +26,57 @@ import { PublicoEntrega } from '@/paginas/publico/PublicoEntrega'
 import { PublicoContrato } from '@/paginas/publico/PublicoContrato'
 import { Botao, Cartao } from '@/componentes/ui'
 
+/** protege as telas do estúdio: sem sessão → /login */
+function Protegido({ children }: { children: React.ReactNode }) {
+  const { autenticado, carregando } = useAuth()
+  if (carregando) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-fundo">
+        <div className="size-8 animate-spin rounded-full border-2 border-marca border-t-transparent" />
+      </div>
+    )
+  }
+  if (!autenticado) return <Navigate to="/login" replace />
+  return <>{children}</>
+}
+
 export default function App() {
   return (
     <ProvedorApp>
-      <BrowserRouter>
-        <Routes>
-          {/* área do estúdio (com menu lateral) */}
-          <Route element={<Layout />}>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/clientes" element={<Clientes />} />
-            <Route path="/projetos" element={<Projetos />} />
-            <Route path="/calendario" element={<Calendario />} />
-            <Route path="/financeiro" element={<Financeiro />} />
-            <Route path="/agendamento" element={<Agendamento />} />
-            <Route path="/selecao-fotos" element={<SelecaoFotos />} />
-            <Route path="/entrega-fotos" element={<EntregaFotos />} />
-            <Route path="/contratos" element={<Contratos />} />
-            <Route path="/catalogo" element={<Catalogo />} />
-            <Route path="/configuracoes" element={<Configuracoes />} />
-          </Route>
+      <ProvedorAuth>
+        <BrowserRouter>
+          <Routes>
+            {/* login (fora do layout) */}
+            <Route path="/login" element={<Login />} />
 
-          {/* páginas públicas (link para o cliente) */}
-          <Route path="/publico/cadastro" element={<PublicoCadastro />} />
-          <Route path="/publico/agendar" element={<PublicoAgendar />} />
-          <Route path="/publico/agendar/:slug" element={<PublicoAgendar />} />
-          <Route path="/publico/galeria/:id" element={<PublicoGaleria />} />
-          <Route path="/publico/entrega/:id" element={<PublicoEntrega />} />
-          <Route path="/publico/contrato/:id" element={<PublicoContrato />} />
+            {/* área do estúdio (com menu lateral, protegida) */}
+            <Route element={<Protegido><Layout /></Protegido>}>
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/clientes" element={<Clientes />} />
+              <Route path="/projetos" element={<Projetos />} />
+              <Route path="/calendario" element={<Calendario />} />
+              <Route path="/financeiro" element={<Financeiro />} />
+              <Route path="/agendamento" element={<Agendamento />} />
+              <Route path="/selecao-fotos" element={<SelecaoFotos />} />
+              <Route path="/entrega-fotos" element={<EntregaFotos />} />
+              <Route path="/contratos" element={<Contratos />} />
+              <Route path="/catalogo" element={<Catalogo />} />
+              <Route path="/configuracoes" element={<Configuracoes />} />
+            </Route>
 
-          {/* rota desconhecida */}
-          <Route path="*" element={<PaginaNaoEncontrada />} />
-        </Routes>
-      </BrowserRouter>
+            {/* páginas públicas (link para o cliente) */}
+            <Route path="/publico/cadastro" element={<PublicoCadastro />} />
+            <Route path="/publico/agendar" element={<PublicoAgendar />} />
+            <Route path="/publico/agendar/:slug" element={<PublicoAgendar />} />
+            <Route path="/publico/galeria/:id" element={<PublicoGaleria />} />
+            <Route path="/publico/entrega/:id" element={<PublicoEntrega />} />
+            <Route path="/publico/contrato/:id" element={<PublicoContrato />} />
+
+            {/* rota desconhecida */}
+            <Route path="*" element={<PaginaNaoEncontrada />} />
+          </Routes>
+        </BrowserRouter>
+      </ProvedorAuth>
     </ProvedorApp>
   )
 }

@@ -9,10 +9,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Camera, CheckCircle2, ChevronLeft, ChevronRight, Heart, Images, ThumbsDown, ThumbsUp, X } from 'lucide-react'
 import { useApp } from '@/contexto/ContextoApp'
-import { Cartao } from '@/componentes/ui'
+import { Botao, Cartao } from '@/componentes/ui'
 import { LayoutPublico } from '@/componentes/Layout'
 import { cliente } from '@/lib/consultas'
 import { dataCurta } from '@/lib/formatadores'
+import { Cloud, Download } from 'lucide-react'
 import type { Entrega } from '@/lib/tipos'
 
 type Avaliacao = 'gostei' | 'nao_gostei'
@@ -68,6 +69,21 @@ export function PublicoEntrega() {
   const avaliadas = entrega.fotos.filter(f => avaliacoes[f.id]).length
   const gostei = entrega.fotos.filter(f => avaliacoes[f.id] === 'gostei').length
   const naoGostei = entrega.fotos.filter(f => avaliacoes[f.id] === 'nao_gostei').length
+
+  /* melhor endereço para baixar: arquivo original no Drive (downloadUrl) */
+  const urlDownload = (foto: Entrega['fotos'][number]) => foto.downloadUrl ?? foto.url
+
+  const baixarTodas = () => {
+    entrega.fotos.forEach((foto, i) => {
+      const a = document.createElement('a')
+      a.href = urlDownload(foto)
+      a.download = foto.nome || `foto-${i + 1}.jpg`
+      a.target = '_blank'
+      a.rel = 'noreferrer'
+      a.click()
+    })
+  }
+  const temDownload = Boolean(entrega.driveLink) || entrega.fotos.some(f => f.downloadUrl)
 
   /** marca 👍/👎 e envia na hora para o estúdio */
   const avaliar = (fotoId: string, valor: Avaliacao) => {
@@ -172,6 +188,24 @@ export function PublicoEntrega() {
       <p className="mt-4 text-center text-xs text-suave">
         Toque em uma foto para abrir em tela cheia e marcar o que você achou.
       </p>
+
+      {/* ---------- downloads (fotos no Drive do estúdio) ---------- */}
+      {temDownload && (
+        <Cartao className="mt-4 p-5">
+          <b className="text-sm">Quer levar as fotos com você?</b>
+          <p className="mt-0.5 text-xs text-suave">Baixe em qualidade original — cada foto abre em uma nova aba.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {entrega.driveLink && (
+              <a href={entrega.driveLink} target="_blank" rel="noreferrer">
+                <Botao variante="suave" icone={<Cloud className="size-4" />}>Abrir pasta no Drive</Botao>
+              </a>
+            )}
+            <Botao variante="contorno" icone={<Download className="size-4" />} onClick={baixarTodas}>
+              Baixar todas
+            </Botao>
+          </div>
+        </Cartao>
+      )}
 
       {/* ---------- visualizador em tela cheia ---------- */}
       {aberta !== null && entrega.fotos[aberta] && (

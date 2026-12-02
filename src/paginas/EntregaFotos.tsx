@@ -1,30 +1,29 @@
 /* ============================================================
    Studio Gestão — Entrega de fotos (assistente em 4 passos)
-   1. Cliente → 2. Link personalizado → 3. Fotos (Google Drive
-   ou dispositivo) → 4. Personalizar e gerar o link.
-   O cliente recebe uma página exclusiva, mobile-first, onde
-   abre cada foto em tela cheia e marca 👍 Gostei / 👎 Não gostei.
+   1. Cliente → 2. Link personalizado → 3. Fotos → 4. Gerar.
+   Origens das fotos (mesmo padrão do Garagem SaaS):
+   • Google Fotos (Picker API)  • Pasta do Drive
+   • Colar links públicos       • Dispositivo (original → Drive)
+   Tudo vai para o Drive em  raiz → cliente → entrega  e é exibido
+   por thumbnail pública. Página do cliente 100% mobile com
+   👍 Gostei / 👎 Não gostei que volta para o painel.
    ============================================================ */
 import { useMemo, useState } from 'react'
 import {
-  ArrowLeft, ArrowRight, Check, CheckCircle2, Cloud, Copy, ExternalLink, Image as ImageIcon,
-  Link2, MessageCircle, Plus, Share2, ThumbsDown, ThumbsUp, Trash2, Upload, X,
+  ArrowLeft, ArrowRight, Check, CheckCircle2, Camera, Cloud, Copy, ExternalLink, FolderOpen,
+  Image as ImageIcon, Link2, Loader2, MessageCircle, Share2, ThumbsDown, ThumbsUp, Trash2, Upload,
 } from 'lucide-react'
 import { useApp } from '@/contexto/ContextoApp'
 import { Botao, Campo, Cartao, Entrada, Insignia, JanelaConfirmar, Modal, AreaTexto, Dica, Vazio } from '@/componentes/ui'
+import { ModalOrigemFotos, type OrigemFotos } from '@/componentes/ModalOrigemFotos'
 import { clienteNome } from '@/lib/consultas'
 import { dataCurta, hojeISO, novoId, slugificar } from '@/lib/formatadores'
-import { redimensionarImagem } from '@/lib/arquivos'
+import {
+  dataUrlParaBlob, enviarArquivoDrive, extrairIdArquivoDrive, garantirPasta, nomeSeguro,
+  pastaRaizDoAmbiente, tokenGoogle, tornarPublico, urlThumbnailDrive,
+} from '@/lib/googleDrive'
 import { copiarTexto, urlPublico } from '@/lib/compartilhar'
-import type { Entrega, FotoItem } from '@/lib/tipos'
-
-/** converte um link de compartilhamento do Drive em link direto de imagem */
-export function converterLinkDrive(url: string): string {
-  const padrao = url.match(/drive\.google\.com\/file\/d\/([^/]+)/)
-    ?? url.match(/drive\.google\.com\/open\?id=([^&]+)/)
-    ?? url.match(/drive\.google\.com\/uc\?(?:export=view&)?id=([^&]+)/)
-  return padrao ? `https://drive.google.com/uc?export=view&id=${padrao[1]}` : url
-}
+import type { Entrega } from '@/lib/tipos'
 
 type Passo = 1 | 2 | 3 | 4
 
@@ -39,14 +38,21 @@ export function EntregaFotos() {
   const [slugEditado, setSlugEditado] = useState(false)
   const [titulo, setTitulo] = useState('')
   const [mensagem, setMensagem] = useState('')
-  const [fotos, setFotos] = useState<FotoItem[]>([])
+  const [fotos, setFotos] = useState<Entrega['fotos']>([])
   const [entregaCriada, setEntregaCriada] = useState<Entrega | null>(null)
 
-  /* modais auxiliares */
-  const [modalDrive, setModalDrive] = useState(false)
+  /* modal de origem das fotos */
+  const [modalOrigem, setModalOrigem] = useState<OrigemFotos | null>(null)
+
+  /* backup no Drive (cards) */
+  const [backupEmAndamento, setBackupEmAndamento] = useState<string | null>(null)
+  const [progressoBackup, setProgressoBackup] = useState('')
+
   const [paraExcluir, setParaExcluir] = useState<Entrega | null>(null)
   const [avaliacoes, setAvaliacoes] = useState<Entrega | null>(null)
-  const [inputDrive, setInputDrive] = useState('')
+
+  const clientIdConfig = banco.configuracoes.googleDriveClientId
+  const driveOk = Boolean(clientIdConfig.trim()) || Boolean(pastaRaizDoAmbiente() && banco.configuracoes.googleDrive)
 
   const projetoEscolhido = banco.projetos.find(p => p.id === projetoId) ?? null
   const projetosDoCliente = banco.projetos.filter(p => p.clienteId === clienteId)
@@ -62,8 +68,9 @@ export function EntregaFotos() {
   const slugFinal = slugEditado && slug ? slug : slugSugerido
   const slugEmUso = banco.entregas.some(e => (e.slug ?? e.id) === slugFinal)
   const linkFinal = urlPublico(`entrega/${slugFinal}`)
+  const nomeClienteSelecionado = clienteId ? clienteNome(banco, clienteId) : undefined
 
-  /* ---------- passos do assistente ---------- */
+  /* ---------- passos ---------- */
   const escolherCliente = (id: string) => {
     setClienteId(id)
     setProjetoId('')
@@ -87,30 +94,57 @@ export function EntregaFotos() {
 
   const avancar = () => { if (validarPasso(Math.min(4, passo + 1) as Passo)) setPasso(Math.min(4, passo + 1) as Passo) }
 
-  /* ---------- fotos ---------- */
-  const adicionarLinksDrive = () => {
-    const linhas = inputDrive.split(/\n|\s+/).map(l => l.trim()).filter(l => /^https?:\/\//.test(l))
-    if (linhas.length === 0) { avisar('Cole pelo menos um link de imagem.', 'erro'); return }
-    const novas: FotoItem[] = linhas.map((url, i) => ({
-      id: novoId(),
-      nome: `drive-${fotos.length + i + 1}.jpg`,
-      url: converterLinkDrive(url),
-    }))
-    setFotos(atual => [...atual, ...novas])
-    setInputDrive('')
-    setModalDrive(false)
-    avisar(`${novas.length} foto(s) do Drive adicionadas!`)
-  }
+  /* ---------- backup no Drive (cards de entrega) ---------- */
+  const fazerBackupDrive = async (entrega: Entrega) => {
+    setBackupEmAndamento(entrega.id)
+    try {
+      await tokenGoogle(clientIdConfig)
+      const nomeCliente = clienteNome(banco, entrega.clienteId)
+      const raiz = await garantirPasta(pastaRaizDoAmbiente())
+      const pastaCliente = await garantirPasta(nomeCliente !== '—' ? nomeCliente : 'Sem cliente', raiz)
+      const pastaId = await garantirPasta(entrega.titulo, pastaCliente)
 
-  const carregarDoDispositivo = async (arquivos: FileList) => {
-    const novas: FotoItem[] = []
-    for (const arquivo of Array.from(arquivos).slice(0, 60)) {
-      if (!arquivo.type.startsWith('image/')) continue
-      const url = await redimensionarImagem(arquivo, 1400, 0.74)
-      novas.push({ id: novoId(), nome: arquivo.name, url })
+      let ok = 0
+      for (const foto of entrega.fotos) {
+        if (foto.driveId) { ok++; continue } // já está no Drive
+        if (foto.url.startsWith('data:')) {
+          /* foto local (modo sem Google na criação) → sobe o original */
+          const blob = dataUrlParaBlob(foto.url)
+          const enviado = await enviarArquivoDrive(blob, nomeSeguro(foto.nome), { cliente: nomeCliente, subPasta: entrega.titulo })
+          atualizar(b => {
+            const alvo = b.entregas.find(x => x.id === entrega.id)
+            const f = alvo?.fotos.find(x => x.id === foto.id)
+            if (f) { f.driveId = enviado.id; f.url = enviado.urlVisual; f.downloadUrl = enviado.urlDownload }
+          })
+          ok++
+        } else {
+          /* link público colado → aproveita o próprio arquivo do Drive */
+          const idDrive = extrairIdArquivoDrive(foto.url)
+          if (idDrive) {
+            await tornarPublico(idDrive)
+            atualizar(b => {
+              const alvo = b.entregas.find(x => x.id === entrega.id)
+              const f = alvo?.fotos.find(x => x.id === foto.id)
+              if (f) { f.driveId = idDrive; f.url = urlThumbnailDrive(idDrive, 1600); f.downloadUrl = `https://drive.google.com/uc?export=download&id=${idDrive}` }
+            })
+            ok++
+          }
+        }
+        setProgressoBackup(`${ok}/${entrega.fotos.length}`)
+      }
+
+      const linkPasta = `https://drive.google.com/drive/folders/${pastaId}`
+      atualizar(b => {
+        const alvo = b.entregas.find(x => x.id === entrega.id)
+        if (alvo) { alvo.driveEnviado = true; alvo.driveLink = linkPasta }
+      })
+      avisar(`${ok} foto(s) confirmadas no Drive! Pasta: ${linkPasta}`)
+    } catch (excecao) {
+      avisar(`Falha no backup: ${(excecao as Error).message}`, 'erro')
+    } finally {
+      setBackupEmAndamento(null)
+      setProgressoBackup('')
     }
-    setFotos(atual => [...atual, ...novas])
-    if (novas.length) avisar(`${novas.length} foto(s) prontas.`)
   }
 
   /* ---------- gerar a entrega ---------- */
@@ -160,7 +194,7 @@ export function EntregaFotos() {
         </p>
       </div>
 
-      {/* ---------- entrega recém-criada (sucesso) ---------- */}
+      {/* ---------- entrega recém-criada ---------- */}
       {entregaCriada && (
         <Cartao className="mb-6 border-emerald-500/40 p-5">
           <div className="flex items-center gap-2.5">
@@ -201,7 +235,6 @@ export function EntregaFotos() {
 
       {/* ---------- assistente ---------- */}
       <Cartao className="mb-6 p-5">
-        {/* indicador de passos */}
         <div className="mb-4 flex gap-1.5">
           {([1, 2, 3, 4] as Passo[]).map(n => (
             <button
@@ -287,23 +320,43 @@ export function EntregaFotos() {
         {passo === 3 && (
           <div>
             <b className="text-base">3. Fotos da entrega</b>
-            <p className="mb-4 mt-1 text-sm text-suave">Selecione as fotos do Google Drive ou envie do dispositivo.</p>
+            <p className="mb-4 mt-1 text-sm text-suave">
+              Do Google Fotos, do Drive, por link ou do dispositivo — tudo vai para a pasta do cliente no Drive.
+            </p>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <button
-                onClick={() => setModalDrive(true)}
+                onClick={() => setModalOrigem('fotos')}
                 className="flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-linha py-7 transition hover:border-blue-400 hover:text-blue-400"
               >
-                <Cloud className="size-7" />
-                <b className="text-sm">Google Drive</b>
-                <span className="text-xs text-suave">Cole os links de compartilhamento</span>
+                <Camera className="size-7" />
+                <b className="text-sm">Google Fotos</b>
+                <span className="text-xs text-suave">Selecione da sua biblioteca</span>
               </button>
-              <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-linha py-7 transition hover:border-marca hover:text-marca">
+              <button
+                onClick={() => setModalOrigem('drive')}
+                className="flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-linha py-7 transition hover:border-blue-400 hover:text-blue-400"
+              >
+                <FolderOpen className="size-7" />
+                <b className="text-sm">Pasta do Drive</b>
+                <span className="text-xs text-suave">Buscar numa pasta</span>
+              </button>
+              <button
+                onClick={() => setModalOrigem('links')}
+                className="flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-linha py-7 transition hover:border-blue-400 hover:text-blue-400"
+              >
+                <Link2 className="size-7" />
+                <b className="text-sm">Colar links</b>
+                <span className="text-xs text-suave">Links "qualquer pessoa"</span>
+              </button>
+              <button
+                onClick={() => setModalOrigem('dispositivo')}
+                className="flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-linha py-7 transition hover:border-marca hover:text-marca"
+              >
                 <Upload className="size-7" />
                 <b className="text-sm">Do dispositivo</b>
-                <span className="text-xs text-suave">Otimizamos automaticamente</span>
-                <input type="file" accept="image/*" multiple className="hidden" onChange={e => { if (e.target.files) void carregarDoDispositivo(e.target.files); e.target.value = '' }} />
-              </label>
+                <span className="text-xs text-suave">Original vai ao Drive</span>
+              </button>
             </div>
 
             {fotos.length > 0 && (
@@ -318,7 +371,7 @@ export function EntregaFotos() {
                         className="absolute right-1 top-1 rounded-lg bg-black/60 p-1 text-white opacity-0 transition group-hover:opacity-100"
                         title="Remover"
                       >
-                        <X className="size-3.5" />
+                        <Trash2 className="size-3.5" />
                       </button>
                     </div>
                   ))}
@@ -349,7 +402,7 @@ export function EntregaFotos() {
             <div className="mt-4 rounded-xl border border-linha bg-elevado p-4 text-sm">
               <b className="mb-1.5 block text-xs uppercase tracking-wide text-suave">Resumo</b>
               <div className="flex flex-wrap gap-x-5 gap-y-1">
-                <span>Cliente: <b className="text-tinta">{clienteNome(banco, clienteId)}</b></span>
+                <span>Cliente: <b className="text-tinta">{nomeClienteSelecionado ?? '—'}</b></span>
                 {projetoEscolhido && <span>Projeto: <b className="text-tinta">{projetoEscolhido.titulo}</b></span>}
                 <span>Fotos: <b className="text-tinta">{fotos.length}</b></span>
                 <span>Link: <b className="text-tinta">/{slugFinal}</b></span>
@@ -400,7 +453,6 @@ export function EntregaFotos() {
                     {clienteNome(banco, ent.clienteId)} · {dataCurta(ent.criado)} · /{ent.slug ?? ent.id}
                   </small>
 
-                  {/* avaliações do cliente */}
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     <button onClick={() => setAvaliacoes(ent)} className="flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-400 transition hover:bg-emerald-500/25">
                       <ThumbsUp className="size-3" /> {fb.gostei}
@@ -414,6 +466,15 @@ export function EntregaFotos() {
                   </div>
 
                   <div className="mt-3 flex flex-wrap gap-1.5 border-t border-linha pt-3">
+                    <Botao
+                      tamanho="pequeno"
+                      variante="contorno"
+                      icone={backupEmAndamento === ent.id ? <Loader2 className="size-3.5 animate-spin" /> : <Cloud className="size-3.5" />}
+                      onClick={() => void fazerBackupDrive(ent)}
+                      title="Confirmar/enviar as fotos na pasta do Drive"
+                    >
+                      {backupEmAndamento === ent.id ? progressoBackup : ent.driveEnviado ? 'Reenviar Drive' : 'Backup Drive'}
+                    </Botao>
                     <Botao tamanho="pequeno" variante="suave" icone={<Copy className="size-3.5" />}
                       onClick={async () => {
                         const ok = await copiarTexto(link)
@@ -432,6 +493,14 @@ export function EntregaFotos() {
                       <Trash2 className="size-4" />
                     </button>
                   </div>
+
+                  {ent.driveEnviado && ent.driveLink && (
+                    <p className="mt-2 text-[11px]">
+                      <a href={ent.driveLink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-bold text-emerald-400 hover:underline">
+                        <Cloud className="size-3" /> backup no Drive — abrir pasta
+                      </a>
+                    </p>
+                  )}
                 </div>
               </Cartao>
             )
@@ -439,33 +508,16 @@ export function EntregaFotos() {
         </div>
       )}
 
-      {/* ---------- modais ---------- */}
-      <Modal
-        aberto={modalDrive}
-        aoFechar={() => setModalDrive(false)}
-        titulo="Adicionar fotos do Google Drive"
-        rodape={
-          <>
-            <Botao variante="contorno" onClick={() => setModalDrive(false)}>Cancelar</Botao>
-            <Botao icone={<Plus className="size-4" />} onClick={adicionarLinksDrive}>Adicionar fotos</Botao>
-          </>
-        }
-      >
-        <p className="mb-2 text-sm text-suave">
-          No Drive, selecione as fotos → <b className="text-tinta">Compartilhar</b> → <b className="text-tinta">Copiar link</b> (modo
-          "Qualquer pessoa com o link") e cole um por linha aqui. A conversão para visualização é automática.
-        </p>
-        <AreaTexto
-          value={inputDrive}
-          onChange={e => setInputDrive(e.target.value)}
-          placeholder={'https://drive.google.com/file/d/.../view?usp=sharing\nhttps://drive.google.com/file/d/.../view?usp=sharing'}
-          className="min-h-[120px] font-mono text-xs"
-        />
-        <Dica className="mt-3">
-          Para importar uma pasta inteira de uma vez (sem colar link por link), ative a integração Google Drive em
-          Configurações — a API oficial importa tudo automaticamente (roteiro no README).
-        </Dica>
-      </Modal>
+      {/* ---------- modal de origem das fotos ---------- */}
+      <ModalOrigemFotos
+        aberto={modalOrigem !== null}
+        aoFechar={() => setModalOrigem(null)}
+        aoAdicionar={novas => setFotos(atual => [...atual, ...novas])}
+        cliente={nomeClienteSelecionado}
+        subPasta={slugFinal || titulo || 'Entrega'}
+        clientIdConfig={clientIdConfig}
+        origemInicial={modalOrigem ?? 'fotos'}
+      />
 
       {/* avaliações do cliente */}
       <Modal aberto={avaliacoes !== null} aoFechar={() => setAvaliacoes(null)} titulo={`Avaliações — ${avaliacoes?.titulo ?? ''}`} largura="xl">
@@ -495,7 +547,7 @@ export function EntregaFotos() {
       <JanelaConfirmar
         aberto={paraExcluir !== null}
         titulo="Excluir entrega"
-        texto={`Excluir "${paraExcluir?.titulo}" e as fotos? O link do cliente deixa de funcionar.`}
+        texto={`Excluir "${paraExcluir?.titulo}"? O link do cliente deixa de funcionar. As fotos continuam no Drive.`}
         aoConfirmar={() => {
           atualizar(b => { b.entregas = b.entregas.filter(x => x.id !== paraExcluir!.id) })
           setParaExcluir(null)

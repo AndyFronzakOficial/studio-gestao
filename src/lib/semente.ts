@@ -1,11 +1,84 @@
 /* ============================================================
-   Studio Gestão — Dados de exemplo (semente)
-   Preenchidos na primeira execução para o app já nascer "vivo".
-   O usuário pode resetar estes dados em Configurações → Dados.
+   Studio Gestão — Semente de dados
+   • criarSemente()       → banco LIMPO (modo produção/entrega)
+   • criarDadosExemplo()  → banco com demonstração "Studio Aurora"
+     (carregável pelo botão em Configurações → Dados)
    ============================================================ */
 import type { Banco } from './tipos'
 
+/** banco vazio — primeira execução de uma instalação nova (entrega) */
 export function criarSemente(): Banco {
+  return {
+    configuracoes: {
+      nomeAgencia: 'Meu Estúdio',
+      logo: null,
+      metaMensal: 0,
+      saldoInicial: 0,
+      tema: 'escuro',
+      pix: { tipo: 'CPF', chave: '', nome: '', cidade: '' },
+      olharesPay: false,
+      googleAgenda: false,
+      googleDrive: false,
+      googleDriveClientId: '',
+      primeirosPassosDispensado: false,
+      agendamento: {
+        ativo: false,
+        slug: 'meu-estudio',
+        tz: 'America/Fortaleza',
+        servico: { nome: 'Ensaio Externo', duracao: 90, preco: 450, local: 'Local a combinar', catalogoId: null },
+        horarios: { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] },
+        sinal: {
+          ativo: false,
+          valor: 0,
+          tipoChave: 'CPF',
+          chave: '',
+          nomeRecebedor: '',
+          cidade: '',
+          politica: 'O sinal garante o seu horário e não é devolvido em desistência com menos de 48 horas. Para remarcar, fale com o estúdio.',
+          autoConfirmar: false,
+        },
+      },
+    },
+    listas: {
+      categorias: [
+        { id: 'c1', nome: 'Casamento' }, { id: 'c2', nome: 'Ensaio' }, { id: 'c3', nome: 'Newborn' },
+        { id: 'c4', nome: '15 anos' }, { id: 'c5', nome: 'Formatura' }, { id: 'c6', nome: 'Corporativo' },
+        { id: 'c7', nome: 'Família' }, { id: 'c8', nome: 'Pet' },
+      ],
+      etapas: [
+        { id: 'agendado', label: 'Agendado', cor: '#3b82f6' },
+        { id: 'em_andamento', label: 'Em andamento', cor: '#f59e0b' },
+        { id: 'edicao', label: 'Edição', cor: '#06b6d4' },
+        { id: 'concluido', label: 'Concluído', cor: '#10b981' },
+        { id: 'arquivado', label: 'Arquivado', cor: '#64748b' },
+      ],
+      etiquetas: [
+        { id: 'e1', nome: 'VIP', cor: '#8b5cf6' },
+        { id: 'e2', nome: 'Indicação', cor: '#10b981' },
+        { id: 'e3', nome: 'Primeira compra', cor: '#3b82f6' },
+        { id: 'e4', nome: 'Corporativo', cor: '#f59e0b' },
+      ],
+    },
+    clientes: [],
+    projetos: [],
+    compromissos: [],
+    transacoes: [],
+    aReceber: [],
+    aPagar: [],
+    fixas: [],
+    contratos: [],
+    catalogo: [],
+    galerias: [],
+    entregas: [],
+  }
+}
+
+/* ============================================================
+   DADOS DE EXEMPLO (demo "Studio Aurora")
+   Usados apenas quando o usuário clica em
+   Configurações → Dados → "Carregar dados de exemplo".
+   ============================================================ */
+export function criarDadosExemplo(): Banco {
   return {
     configuracoes: {
       nomeAgencia: 'Studio Aurora',
@@ -17,6 +90,7 @@ export function criarSemente(): Banco {
       olharesPay: false,
       googleAgenda: false,
       googleDrive: false,
+      googleDriveClientId: '',
       primeirosPassosDispensado: false,
       agendamento: {
         ativo: false,

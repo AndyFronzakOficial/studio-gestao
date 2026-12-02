@@ -8,8 +8,11 @@ import {
   Building2, Cloud, Database, Download, Image as ImageIcon, RefreshCw, Target, Upload, Wallet,
 } from 'lucide-react'
 import { useApp } from '@/contexto/ContextoApp'
-import { Botao, Campo, Cartao, Entrada, Dica, Interruptor } from '@/componentes/ui'
+import { Botao, Campo, Cartao, Entrada, Dica, Insignia, Interruptor } from '@/componentes/ui'
 import { baixarArquivo, redimensionarImagem } from '@/lib/arquivos'
+import {
+  clientIdDoAmbiente, conectarGoogle, desconectarGoogle, googleConfigurado, pastaRaizDoAmbiente,
+} from '@/lib/googleDrive'
 import { dataCurta, moeda } from '@/lib/formatadores'
 import { criarDadosExemplo } from '@/lib/semente'
 import type { Banco } from '@/lib/tipos'
@@ -50,6 +53,35 @@ export function Configuracoes() {
   const carregarDemo = () => {
     atualizar(b => { Object.assign(b, criarDadosExemplo()) })
     avisar('Dados de exemplo carregados! Explore o sistema e depois use "Começar do zero".')
+  }
+
+  /* ---------- conexão real com o Google (Drive + Fotos) ---------- */
+  const [conectandoDrive, setConectandoDrive] = useState(false)
+
+  const clientIdAmbiente = clientIdDoAmbiente() // vem do .env (VITE_GOOGLE_CLIENT_ID)
+  const pastaRaiz = pastaRaizDoAmbiente()       // vem do .env (VITE_GOOGLE_DRIVE_ROOT_FOLDER)
+  const googleOk = googleConfigurado(cfg.googleDriveClientId) // .env OU colado aqui
+
+  const conectarDriveConta = async () => {
+    const clientId = clientIdAmbiente || cfg.googleDriveClientId.trim()
+    if (!clientId) { avisar('Cole o Client ID do Google primeiro (passo a passo no README).', 'erro'); return }
+    setConectandoDrive(true)
+    try {
+      await conectarGoogle(cfg.googleDriveClientId)
+      atualizar(b => { b.configuracoes.googleDrive = true })
+      avisar('Google conectado! Fotos do Google Fotos, Drive e envios liberados.')
+    } catch (erro) {
+      atualizar(b => { b.configuracoes.googleDrive = false })
+      avisar(`Não consegui conectar: ${(erro as Error).message}`, 'erro')
+    } finally {
+      setConectandoDrive(false)
+    }
+  }
+
+  const desconectarDriveConta = async () => {
+    desconectarGoogle()
+    atualizar(b => { b.configuracoes.googleDrive = false })
+    avisar('Conta Google desconectada.', 'info')
   }
 
   /** apaga TODOS os cadastros e mantém apenas configurações + listas — modo produção */
@@ -178,13 +210,66 @@ export function Configuracoes() {
               </div>
               <Interruptor valor={cfg.googleAgenda} aoMudar={v => atualizar(b => { b.configuracoes.googleAgenda = v })} />
             </div>
-            <div className="flex items-center justify-between rounded-xl border border-linha bg-elevado px-3 py-3">
-              <div>
-                <b className="text-sm">Google Drive</b>
-                <p className="text-xs text-suave">Backup das entregas de fotos na sua pasta do Drive.</p>
+
+            {/* Google — integração real: Drive + Google Fotos (padrão Garagem SaaS) */}
+            <div className="rounded-xl border border-linha bg-elevado px-3 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <b className="text-sm">Google Drive + Google Fotos</b>
+                  <p className="text-xs text-suave">
+                    Escolher fotos do Google Fotos, buscar pastas do Drive e enviar originais — pastas
+                    <b className="text-tinta"> {pastaRaiz} → cliente → entrega</b>.
+                  </p>
+                </div>
+                <Interruptor
+                  valor={cfg.googleDrive}
+                  aoMudar={v => {
+                    if (v) { void conectarDriveConta() }
+                    else { void desconectarDriveConta() }
+                  }}
+                />
               </div>
-              <Interruptor valor={cfg.googleDrive} aoMudar={v => atualizar(b => { b.configuracoes.googleDrive = v })} />
+              <div className="mt-3 grid grid-cols-1 gap-2">
+                <Campo
+                  rotulo="Client ID do Google (OAuth)"
+                  dica={clientIdAmbiente
+                    ? undefined
+                    : 'Opcional se já estiver no .env (VITE_GOOGLE_CLIENT_ID).'}
+                >
+                  <Entrada
+                    value={cfg.googleDriveClientId}
+                    onChange={e => atualizar(b => { b.configuracoes.googleDriveClientId = e.target.value })}
+                    placeholder={clientIdAmbiente ?? '1234567890-abcdef.apps.googleusercontent.com'}
+                  />
+                </Campo>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Botao
+                    tamanho="pequeno"
+                    variante={googleOk ? 'contorno' : 'primario'}
+                    icone={<RefreshCw className={`size-3.5 ${conectandoDrive ? 'animate-spin' : ''}`} />}
+                    disabled={conectandoDrive}
+                    onClick={() => void conectarDriveConta()}
+                  >
+                    {conectandoDrive ? 'Conectando...' : googleOk ? 'Reconectar conta' : 'Conectar conta Google'}
+                  </Botao>
+                  {googleOk && (
+                    <Botao tamanho="pequeno" variante="fantasma" onClick={() => void desconectarDriveConta()}>
+                      Desconectar
+                    </Botao>
+                  )}
+                  {googleOk
+                    ? <Insignia cor="verde">✓ conectado</Insignia>
+                    : <Insignia cor="cinza">desconectado</Insignia>}
+                  {clientIdAmbiente && <Insignia cor="azul">Client ID do .env</Insignia>}
+                </div>
+                <Dica>
+                  Passo a passo no README (5 min): Google Cloud Console → habilitar <b>Drive API</b> e <b>Picker API</b> →
+                  criar Client ID OAuth (origens: localhost:5173 e o domínio na Vercel) → colar no .env
+                  (<code>VITE_GOOGLE_CLIENT_ID</code>) ou aqui. O token fica só na memória (dura ~1h) e reconecta com 1 clique.
+                </Dica>
+              </div>
             </div>
+
             <Dica>
               As exportações .ics funcionam já com o Google Agenda: Calendário → menu de 3 pontos → "Sincronizar com Google".
             </Dica>

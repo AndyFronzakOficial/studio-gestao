@@ -9,7 +9,7 @@ import { Camera, CheckCircle2, Heart } from 'lucide-react'
 import { useApp } from '@/contexto/ContextoApp'
 import { Cartao } from '@/componentes/ui'
 import { LayoutPublico } from '@/componentes/Layout'
-import { VisualizadorFotos } from '@/paginas/SelecaoFotos'
+import { VisualizadorFotos } from '@/paginas/SelecaoFotosVisualizador'
 import { cliente } from '@/lib/consultas'
 
 export function PublicoGaleria() {

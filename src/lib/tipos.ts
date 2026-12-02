@@ -151,8 +151,12 @@ export interface ItemCatalogo {
 export interface FotoItem {
   id: string
   nome: string
-  /** dataURL (base64) — no futuro, URL do Supabase Storage / Drive */
+  /** URL de exibição: thumbnail do Drive (pública) ou dataURL local */
   url: string
+  /** id do arquivo no Google Drive (quando a foto veio do Drive/Fotos) */
+  driveId?: string
+  /** URL de download direto (Drive) */
+  downloadUrl?: string
 }
 
 export interface Galeria {
@@ -177,6 +181,8 @@ export interface Entrega {
   slug?: string
   /** avaliação do cliente por foto: 'gostei' | 'nao_gostei' */
   feedback?: Record<string, 'gostei' | 'nao_gostei'>
+  /** link da pasta no Drive onde o backup foi enviado */
+  driveLink?: string
   driveEnviado?: boolean
 }
 
@@ -224,6 +230,8 @@ export interface Configuracoes {
   olharesPay: boolean
   googleAgenda: boolean
   googleDrive: boolean
+  /** Client ID OAuth do Google (console.cloud.google.com) — habilita a integração real do Drive */
+  googleDriveClientId: string
   agendamento: ConfigAgendamento
   primeirosPassosDispensado?: boolean
 }

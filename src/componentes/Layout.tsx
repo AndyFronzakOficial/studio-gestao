@@ -8,9 +8,10 @@ import { useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Camera, CheckCircle2, CalendarDays, ChevronLeft, ChevronRight, FileText, Home, Link2,
-  LayoutGrid, Moon, Settings, Share2, Sparkles, Star, Sun, Users, Wallet, X, Circle,
+  LayoutGrid, LogOut, Moon, Settings, Share2, Sparkles, Star, Sun, Users, Wallet, X, Circle,
 } from 'lucide-react'
 import { useApp } from '@/contexto/ContextoApp'
+import { useAuth } from '@/contexto/ContextoAuth'
 import { iniciais } from '@/lib/formatadores'
 import { Botao, Modal } from '@/componentes/ui'
 import { supabaseConfigurado } from '@/lib/supabase'
@@ -37,9 +38,15 @@ const ORDEM_GRUPOS = ['Principal', 'Operação', 'Estúdio', 'Sistema']
 /* ================= Barra lateral ================= */
 function BarraLateral() {
   const { banco, alternarTema, menuMobile, alternarMenuMobile } = useApp()
+  const { usuario, sair } = useAuth()
   const [expandido, setExpandido] = useState(() => localStorage.getItem(CHAVE_EXPANDIDO) === '1')
   const localizacao = useLocation()
   const navegar = useNavigate()
+
+  const fazerLogout = async () => {
+    await sair()
+    navegar('/login', { replace: true })
+  }
 
   const alternarExpandido = () => {
     setExpandido(v => {
@@ -127,7 +134,7 @@ function BarraLateral() {
           ))}
         </nav>
 
-        {/* rodapé: tema + agência */}
+        {/* rodapé: tema + agência + usuário logado */}
         <div className="border-t border-linha px-3 py-3">
           <div className="flex items-center gap-2">
             <button
@@ -138,12 +145,21 @@ function BarraLateral() {
               {banco.configuracoes.tema === 'escuro' ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
             </button>
             <span className={`flex size-9 items-center justify-center rounded-lg bg-marca/15 text-xs font-bold text-marca ${expandido ? '' : 'md:hidden'}`}>
-              {iniciais(banco.configuracoes.nomeAgencia)}
+              {iniciais(usuario?.nome || banco.configuracoes.nomeAgencia)}
             </span>
-            <span className={`min-w-0 text-xs transition-opacity ${emRotulo}`}>
-              <b className="block truncate text-tinta">{banco.configuracoes.nomeAgencia}</b>
-              <small className="text-suave">{supabaseConfigurado ? 'Supabase conectado' : 'Modo local (demo)'}</small>
+            <span className={`min-w-0 flex-1 text-xs transition-opacity ${emRotulo}`}>
+              <b className="block truncate text-tinta">{usuario?.nome ?? banco.configuracoes.nomeAgencia}</b>
+              <small className="block truncate text-suave">
+                {usuario?.email ?? (supabaseConfigurado ? 'Supabase conectado' : 'Modo local (demo)')}
+              </small>
             </span>
+            <button
+              onClick={() => void fazerLogout()}
+              className="flex size-9 shrink-0 items-center justify-center rounded-lg text-suave transition hover:bg-red-500/10 hover:text-red-400"
+              title="Sair da conta"
+            >
+              <LogOut className="size-4" />
+            </button>
           </div>
         </div>
       </aside>

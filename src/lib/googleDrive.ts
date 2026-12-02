@@ -257,6 +257,23 @@ export async function enviarArquivoDrive(
   }
 }
 
+/** Importa o original por leitura e cria uma cópia gerenciada pelo app.
+ * Não altera permissões do arquivo de origem. Exige permissão para download.
+ * A cópia é compartilhada para a página pública, como os demais uploads.
+ */
+export async function importarArquivoDrive(
+  arquivoId: string,
+  nomeArquivo: string,
+  opcoes?: { cliente?: string; subPasta?: string },
+): Promise<ResultadoUpload> {
+  await tokenGoogle()
+  const resposta = await requisicaoGoogle(
+    `${API_DRIVE}/files/${encodeURIComponent(arquivoId)}?alt=media&supportsAllDrives=true`,
+  )
+  const original = await resposta.blob()
+  return enviarArquivoDrive(original, nomeArquivo, opcoes)
+}
+
 /* ---------- URL pública de exibição ---------- */
 export function urlThumbnailDrive(fileId: string, tamanho = 1200): string {
   return `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w${tamanho}`

@@ -20,7 +20,7 @@ import { clienteNome } from '@/lib/consultas'
 import { dataCurta, hojeISO, novoId, slugificar } from '@/lib/formatadores'
 import {
   dataUrlParaBlob, enviarArquivoDrive, extrairIdArquivoDrive, garantirPasta, nomeSeguro,
-  pastaRaizDoAmbiente, tokenGoogle, tornarPublico, urlThumbnailDrive,
+  pastaRaizDoAmbiente, tokenGoogle, importarArquivoDrive,
 } from '@/lib/googleDrive'
 import { copiarTexto, urlPublico } from '@/lib/compartilhar'
 import type { Entrega } from '@/lib/tipos'
@@ -118,14 +118,14 @@ export function EntregaFotos() {
           })
           ok++
         } else {
-          /* link público colado → aproveita o próprio arquivo do Drive */
+          /* Importa cópia sem alterar o compartilhamento do original. */
           const idDrive = extrairIdArquivoDrive(foto.url)
           if (idDrive) {
-            await tornarPublico(idDrive)
+            const copia = await importarArquivoDrive(idDrive, foto.nome, { cliente: nomeCliente, subPasta: entrega.titulo })
             atualizar(b => {
               const alvo = b.entregas.find(x => x.id === entrega.id)
               const f = alvo?.fotos.find(x => x.id === foto.id)
-              if (f) { f.driveId = idDrive; f.url = urlThumbnailDrive(idDrive, 1600); f.downloadUrl = `https://drive.google.com/uc?export=download&id=${idDrive}` }
+              if (f) { f.driveId = copia.id; f.url = copia.urlVisual; f.downloadUrl = copia.urlDownload }
             })
             ok++
           }

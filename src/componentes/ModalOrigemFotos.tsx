@@ -4,7 +4,7 @@
    origens:
    1. Google Fotos (Picker API) → escolhe na biblioteca, baixa e
       envia ao Drive (raiz → cliente → subPasta)
-   2. Pasta do Drive → lista as fotos da pasta e reutiliza
+   2. Pasta do Drive → importa cópias originais para a pasta do app
    3. Colar links públicos do Drive
    4. Do dispositivo → upload original ao Drive (ou compressão
       local quando o Google não está configurado)
@@ -20,7 +20,7 @@ import { redimensionarImagem } from '@/lib/arquivos'
 import {
   baixarItemFotos, converterLinkDrive, enviarArquivoDrive, extrairIdArquivoDrive, extrairIdPasta,
   googleConfigurado, iniciarPickerFotos, itensEscolhidosFotos, listarFotosDrive, nomeSeguro,
-  sessaoComSelecao, tokenGoogle, tornarPublico, urlThumbnailDrive,
+  sessaoComSelecao, tokenGoogle, importarArquivoDrive,
   type ItemFotosGoogle, type SessaoPicker,
 } from '@/lib/googleDrive'
 import { novoId } from '@/lib/formatadores'
@@ -157,13 +157,14 @@ export function ModalOrigemFotos({ aberto, aoFechar, aoAdicionar, cliente, subPa
     try {
       const fotos: FotoItem[] = []
       for (const [indice, arquivo] of escolhidas.entries()) {
-        await tornarPublico(arquivo.id)
+        setProgresso(`Importando original ${indice + 1}/${escolhidas.length}`)
+        const copia = await importarArquivoDrive(arquivo.id, arquivo.nome, { cliente, subPasta })
         fotos.push({
           id: novoId(),
-          nome: arquivo.nome,
-          url: urlThumbnailDrive(arquivo.id, 1600),
-          driveId: arquivo.id,
-          downloadUrl: `https://drive.google.com/uc?export=download&id=${arquivo.id}`,
+          nome: copia.nome,
+          url: copia.urlVisual,
+          driveId: copia.id,
+          downloadUrl: copia.urlDownload,
         })
         setProgresso(`${indice + 1}/${escolhidas.length}`)
       }
@@ -347,7 +348,7 @@ export function ModalOrigemFotos({ aberto, aoFechar, aoAdicionar, cliente, subPa
         {/* ---------- Pasta do Drive ---------- */}
         {origem === 'drive' && (
           <div>
-            <Campo rotulo="Link ou ID da pasta" dica="No Drive: abra a pasta → Compartilhar → Copiar link.">
+            <Campo rotulo="Link ou ID da pasta" dica="No Drive: abra a pasta → Copiar link. As fotos selecionadas serão copiadas, sem compressão, para a pasta do app e as cópias ficarão públicas por link. Os originais não são alterados; as cópias ocupam espaço no Drive.">
               <div className="flex gap-2">
                 <Entrada value={pastaInput} onChange={e => setPastaInput(e.target.value)} placeholder="https://drive.google.com/drive/folders/..." />
                 <Botao variante="contorno" icone={buscando ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} onClick={() => void buscarPasta()} disabled={buscando}>

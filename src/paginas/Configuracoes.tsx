@@ -263,9 +263,11 @@ export function Configuracoes() {
                   {clientIdAmbiente && <Insignia cor="azul">Client ID do .env</Insignia>}
                 </div>
                 <Dica>
-                  Passo a passo no README (5 min): Google Cloud Console → habilitar <b>Drive API</b> e <b>Picker API</b> →
+                  Passo a passo no README (5 min): Google Cloud Console → habilitar <b>Drive API</b>, <b>Picker API</b> →
                   criar Client ID OAuth (origens: localhost:5173 e o domínio na Vercel) → colar no .env
                   (<code>VITE_GOOGLE_CLIENT_ID</code>) ou aqui. O token fica só na memória (dura ~1h) e reconecta com 1 clique.
+                  O Google vai pedir 3 permissões: criar arquivos, <b>ver arquivos do Drive</b> (para listar pastas suas) e
+                  ler a seleção do Google Fotos.
                 </Dica>
               </div>
             </div>

@@ -17,8 +17,11 @@ const API_FOTOS = 'https://photospicker.googleapis.com/v1'
 const URL_SCRIPT_GIS = 'https://accounts.google.com/gsi/client'
 
 export const ESCOPO_DRIVE = 'https://www.googleapis.com/auth/drive.file'
+/** leitura de todo o Drive — necessário para listar pastas JÁ existentes
+ *  (o drive.file só enxerga arquivos criados pelo próprio app) */
+export const ESCOPO_DRIVE_LEITURA = 'https://www.googleapis.com/auth/drive.readonly'
 export const ESCOPO_FOTOS = 'https://www.googleapis.com/auth/photospicker.mediaitems.readonly'
-export const ESCOPOS_COMPLETOS = `${ESCOPO_DRIVE} ${ESCOPO_FOTOS}`
+export const ESCOPOS_COMPLETOS = `${ESCOPO_DRIVE} ${ESCOPO_DRIVE_LEITURA} ${ESCOPO_FOTOS}`
 
 let accessToken = ''
 

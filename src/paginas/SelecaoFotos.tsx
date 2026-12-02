@@ -12,6 +12,7 @@ import { useApp } from '@/contexto/ContextoApp'
 import { Botao, Campo, Cartao, Entrada, Insignia, JanelaConfirmar, Modal, Dica, Vazio } from '@/componentes/ui'
 import { ModalOrigemFotos, type OrigemFotos } from '@/componentes/ModalOrigemFotos'
 import { VisualizadorFotos } from '@/paginas/SelecaoFotosVisualizador'
+import { useAvaliacoesClientes } from '@/componentes/useAvaliacoesClientes'
 import { clienteNome } from '@/lib/consultas'
 import { dataCurta, hojeISO, novoId } from '@/lib/formatadores'
 import { copiarTexto, urlPublico } from '@/lib/compartilhar'
@@ -26,6 +27,7 @@ export function SelecaoFotos() {
   const [galeriaAberta, setGaleriaAberta] = useState<Galeria | null>(null)
   const [paraExcluir, setParaExcluir] = useState<Galeria | null>(null)
 
+  const avaliacoes = useAvaliacoesClientes()
   const clientIdConfig = banco.configuracoes.googleDriveClientId
 
   const criarGaleria = () => {
@@ -102,6 +104,7 @@ export function SelecaoFotos() {
         link público — leve e sem ocupar espaço no navegador.
       </Dica>
 
+      <div className="mb-4 flex flex-wrap items-center gap-3 text-xs text-suave"><Botao tamanho="pequeno" variante="contorno" disabled={avaliacoes.buscando} onClick={() => void avaliacoes.atualizarAvaliacoes()}>Atualizar avaliações</Botao><span>{avaliacoes.erro || (avaliacoes.atualizadoEm ? `Atualizado às ${avaliacoes.atualizadoEm} · Atualização a cada 30s` : '')}</span></div>
       {/* lista de galerias */}
       {galeriasOrdenadas.length === 0 ? (
         <Cartao className="p-2">
@@ -126,7 +129,7 @@ export function SelecaoFotos() {
                   {clienteNome(banco, g.clienteId)} · {g.fotos.length} fotos · criada em {dataCurta(g.criado)}
                 </small>
                 <div className="mt-2 flex items-center gap-2">
-                  <Insignia cor="vermelha"><Heart className="size-3" /> {g.selecionadas.length} escolhida(s)</Insignia>
+                  <Insignia cor="vermelha"><Heart className="size-3" /> {g.selecionadas.length} gostei</Insignia><Insignia cor="ambar">{Object.values(g.feedback ?? {}).filter(v => v === 'nao_gostei').length} não gostei</Insignia>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1.5 border-t border-linha pt-3">
                   <Botao tamanho="pequeno" variante="contorno" onClick={() => setGaleriaAberta(g)}>Ver fotos</Botao>
@@ -165,7 +168,7 @@ export function SelecaoFotos() {
 
       {/* visualizador */}
       <Modal aberto={galeriaAberta !== null} aoFechar={() => setGaleriaAberta(null)} titulo={galeriaAberta?.titulo ?? ''} largura="xl">
-        {galeriaAberta && <VisualizadorFotos galeria={galeriaAberta} />}
+        {galeriaAberta && <VisualizadorFotos galeria={banco.galerias.find(g => g.id === galeriaAberta.id) ?? galeriaAberta} />}
       </Modal>
 
       <JanelaConfirmar

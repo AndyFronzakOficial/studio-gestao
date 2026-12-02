@@ -47,3 +47,12 @@ body {
 @layer utilities {
   .tabular { font-variant-numeric: tabular-nums; }
 }
+
+/* Ações compactas da grade social: alvos de toque de pelo menos 44px. */
+@media (max-width: 420px) {
+  .galeria-acoes > div { gap: 4px; }
+  .galeria-acoes button { flex-direction: column; gap: 2px; padding: 6px 3px; font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}

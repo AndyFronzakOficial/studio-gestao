@@ -166,6 +166,8 @@ export interface Galeria {
   fotos: FotoItem[]
   /** ids das fotos escolhidas pelo cliente */
   selecionadas: string[]
+  /** Avaliação explícita; ausência = sem avaliação. */
+  feedback?: Record<string, 'gostei' | 'nao_gostei'>
   criado: string
 }
 

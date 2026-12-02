@@ -12,6 +12,7 @@ import { useApp } from '@/contexto/ContextoApp'
 import { Botao, Cartao } from '@/componentes/ui'
 import { LayoutPublico } from '@/componentes/Layout'
 import { cliente } from '@/lib/consultas'
+import { supabase } from '@/lib/supabase'
 import { dataCurta } from '@/lib/formatadores'
 import { Cloud, Download } from 'lucide-react'
 import type { Entrega } from '@/lib/tipos'
@@ -31,6 +32,8 @@ export function PublicoEntrega() {
   /* avaliação local (sincronizada ao clicar) */
   const [avaliacoes, setAvaliacoes] = useState<Record<string, Avaliacao>>({})
   const [confirmado, setConfirmado] = useState(false)
+  const [salvando, setSalvando] = useState(false)
+  const [toqueX, setToqueX] = useState<number | null>(null)
 
   /* visualizador em tela cheia */
   const [aberta, setAberta] = useState<number | null>(null)
@@ -86,10 +89,22 @@ export function PublicoEntrega() {
   const temDownload = Boolean(entrega.driveLink) || entrega.fotos.some(f => f.downloadUrl)
 
   /** marca 👍/👎 e envia na hora para o estúdio */
-  const avaliar = (fotoId: string, valor: Avaliacao) => {
+  const avaliar = async (fotoId: string, valor: Avaliacao) => {
+    if (salvando) return
     const novo: Record<string, Avaliacao> = { ...avaliacoes }
     if (novo[fotoId] === valor) delete novo[fotoId] // tocar de novo remove
     else novo[fotoId] = valor
+    setSalvando(true)
+    try {
+      if (supabase) {
+        const { data, error } = await supabase.from('entregas').update({ feedback: novo }).eq('id', entrega.id).select('id')
+        if (error) throw error
+        if (!data?.length) throw new Error('Entrega não encontrada ou sem permissão.')
+      }
+    } catch (erro) {
+      avisar(`Não foi possível enviar: ${(erro as Error).message}`, 'erro')
+      return
+    } finally { setSalvando(false) }
     setAvaliacoes(novo)
     setConfirmado(true)
     atualizar(b => {
@@ -100,7 +115,6 @@ export function PublicoEntrega() {
   }
 
   /* swipe no visualizador */
-  const [toqueX, setToqueX] = useState<number | null>(null)
   const aoTocarInicio = (x: number) => setToqueX(x)
   const aoTocarFim = (x: number) => {
     if (toqueX === null || !entrega) return

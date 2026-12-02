@@ -69,6 +69,9 @@ export async function carregarDoSupabase(): Promise<Banco | null> {
 /** sobe o Banco completo para o Supabase */
 export async function enviarParaSupabase(banco: Banco): Promise<void> {
   if (!supabase) throw new Error('Supabase não configurado')
+  // Uma página pública nunca deve executar a sincronização global do painel.
+  const { data: sessao } = await supabase.auth.getSession()
+  if (!sessao.session || window.location.pathname.startsWith('/publico/')) return
 
   for (const { chave, tabela } of MAPA_TABELAS) {
     const linhas = banco[chave] as unknown as Array<Record<string, unknown>>
@@ -85,9 +88,24 @@ export async function enviarParaSupabase(banco: Banco): Promise<void> {
 
     // 2) upsert de tudo
     if (linhas.length) {
-      const corpo = linhas.map(l => paraSnake(l))
-      const { error } = await supabase.from(tabela).upsert(corpo)
-      if (error) throw new Error(`${tabela} (upsert): ${error.message}`)
+      // Não sobrescreve avaliações que o cliente acabou de enviar em outro
+      // aparelho com o estado antigo do painel. Novos registros recebem tudo;
+      // registros existentes deixam as avaliações exclusivamente para a RPC.
+      const novos = linhas.filter(l => !idsRemotas.includes(String(l.id)))
+      const existentes = linhas.filter(l => idsRemotas.includes(String(l.id)))
+      for (const grupo of [novos, existentes]) {
+        if (!grupo.length) continue
+        const corpo = grupo.map(l => {
+          const row = paraSnake(l)
+          if (grupo === existentes && (tabela === 'galerias' || tabela === 'entregas')) {
+            delete row.feedback
+            if (tabela === 'galerias') delete row.selecionadas
+          }
+          return row
+        })
+        const { error } = await supabase.from(tabela).upsert(corpo)
+        if (error) throw new Error(`${tabela} (upsert): ${error.message}`)
+      }
     }
   }
 

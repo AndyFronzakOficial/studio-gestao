@@ -245,24 +245,24 @@ export function Layout() {
 }
 
 /* ================= Layout das páginas públicas ================= */
-export function LayoutPublico({ children, rodape }: { children: React.ReactNode; rodape?: React.ReactNode }) {
+export function LayoutPublico({ children, rodape, ocultarPainel = false, amplo = false, estudio }: { children: React.ReactNode; rodape?: React.ReactNode; ocultarPainel?: boolean; amplo?: boolean; estudio?: { nome: string; logo: string } }) {
   const { banco } = useApp()
   return (
     <div className="flex min-h-screen flex-col bg-fundo">
       <header className="border-b border-linha bg-painel px-4 py-3">
         <div className="mx-auto flex max-w-3xl items-center gap-2.5">
-          {banco.configuracoes.logo ? (
-            <img src={banco.configuracoes.logo} alt="Logo" className="size-8 rounded-lg object-cover" />
+          {(estudio?.logo ?? banco.configuracoes.logo) ? (
+            <img src={(estudio?.logo ?? banco.configuracoes.logo) || undefined} alt="Logo" className="size-8 rounded-lg object-cover" />
           ) : (
             <span className="flex size-8 items-center justify-center rounded-lg bg-marca text-white">
               <Camera className="size-4" />
             </span>
           )}
-          <b className="text-tinta">{banco.configuracoes.nomeAgencia}</b>
-          <Link to="/" className="ml-auto text-xs font-semibold text-suave hover:text-marca">Painel do estúdio</Link>
+          <b className="text-tinta">{estudio?.nome ?? banco.configuracoes.nomeAgencia}</b>
+          {!ocultarPainel && <Link to="/" className="ml-auto text-xs font-semibold text-suave hover:text-marca">Painel do estúdio</Link>}
         </div>
       </header>
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">{children}</main>
+      <main className={`mx-auto w-full ${amplo ? 'max-w-5xl' : 'max-w-3xl'} flex-1 px-4 py-6`}>{children}</main>
       <footer className="px-4 py-5 text-center text-xs text-suave">
         {rodape ?? <span>Feito com Studio Gestão</span>}
       </footer>

@@ -7,7 +7,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react'
 import { criarSemente } from '@/lib/semente'
-import { supabaseConfigurado } from '@/lib/supabase'
+import { supabase, supabaseConfigurado } from '@/lib/supabase'
 import { carregarDoSupabase, enviarParaSupabase } from '@/lib/sincronizacao'
 import { mesAtual, novoId } from '@/lib/formatadores'
 import type { Banco } from '@/lib/tipos'
@@ -77,18 +77,31 @@ export function ProvedorApp({ children }: { children: ReactNode }) {
     })
   }, [])
 
-  /* ---------- carregamento do Supabase (se configurado) ---------- */
+  /* Carrega o painel após obter sessão, inclusive quando o login acontece
+   * depois da montagem do provedor. Público usa sua consulta específica. */
   useEffect(() => {
-    if (!supabaseConfigurado) return
-    carregarDoSupabase()
-      .then(remoto => {
-        if (remoto && (remoto.clientes?.length || remoto.projetos?.length || remoto.transacoes?.length)) {
-          setBanco(remoto)
+    if (!supabase) return
+    let ativo = true
+    const carregar = async () => {
+      if (window.location.pathname.startsWith('/publico/galeria/')) { setCarregando(false); return }
+      const publico = window.location.pathname.startsWith('/publico/')
+      const { data } = await supabase!.auth.getSession()
+      if (!data.session && !publico) { if (ativo) setCarregando(false); return }
+      if (ativo) setCarregando(true)
+      try {
+        const remoto = await carregarDoSupabase()
+        if (ativo && remoto && (publico || (remoto.configuracoes && remoto.listas))) {
+          setBanco(anterior => ({ ...remoto, configuracoes: remoto.configuracoes ?? anterior.configuracoes, listas: remoto.listas ?? anterior.listas }))
           primeiroCarregamento.current = true
         }
-      })
-      .catch((erro: Error) => console.warn('Não consegui carregar do Supabase:', erro.message))
-      .finally(() => setCarregando(false))
+      } catch (erro) { console.warn('Não consegui carregar do Supabase:', erro) }
+      finally { if (ativo) setCarregando(false) }
+    }
+    void carregar()
+    const { data: listener } = supabase.auth.onAuthStateChange(evento => {
+      if (evento === 'SIGNED_IN') window.setTimeout(() => { if (ativo) void carregar() }, 0)
+    })
+    return () => { ativo = false; listener.subscription.unsubscribe() }
   }, [])
 
   /* ---------- persistência local (com debounce) ---------- */
@@ -109,7 +122,7 @@ export function ProvedorApp({ children }: { children: ReactNode }) {
 
   /* ---------- sincronização automática com o Supabase ---------- */
   useEffect(() => {
-    if (!supabaseConfigurado || primeiroCarregamento.current) return
+    if (!supabaseConfigurado || carregando || primeiroCarregamento.current) return
     const t = window.setTimeout(() => {
       enviarParaSupabase(banco)
         .then(() => {
@@ -120,7 +133,7 @@ export function ProvedorApp({ children }: { children: ReactNode }) {
         .catch((erro: Error) => console.warn('Falha ao sincronizar:', erro.message))
     }, 5000)
     return () => window.clearTimeout(t)
-  }, [banco])
+  }, [banco, carregando])
 
   /* ---------- sincronização manual ---------- */
   const sincronizarAgora = useCallback(async () => {

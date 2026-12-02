@@ -7,13 +7,15 @@
 import { useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  ArrowDownAZ, ArrowUpAZ, Download, ExternalLink, Link2, Mail, Phone, Plus, Tags, Trash2, Upload, UserPlus, Users,
+  ArrowDownAZ, ArrowUpAZ, History, RefreshCw, Download, ExternalLink, Link2, Mail, Phone, Plus, Tags, Trash2, Upload, UserPlus, Users,
 } from 'lucide-react'
 import { useApp } from '@/contexto/ContextoApp'
 import {
   Botao, CabecalhoPagina, Cartao, Entrada, Insignia, JanelaConfirmar, Modal, MenuTresPontos, Selecao, Vazio,
 } from '@/componentes/ui'
 import { ModalCliente } from '@/componentes/modais'
+import { HistoricoCliente } from '@/componentes/HistoricoCliente'
+import { useAvaliacoesClientes } from '@/componentes/useAvaliacoesClientes'
 import { corAvatar, dataCurta, iniciais, ordenarTexto } from '@/lib/formatadores'
 import { valorContratadoCliente } from '@/lib/consultas'
 import { exportarCSV, lerCSV, lerArquivoTexto } from '@/lib/arquivos'
@@ -23,6 +25,9 @@ import type { Cliente, Etiqueta } from '@/lib/tipos'
 
 export function Clientes() {
   const { banco, atualizar, avisar } = useApp()
+  const [historicoId, setHistoricoId] = useState<string | null>(null)
+  const avaliacoes = useAvaliacoesClientes()
+  const clienteHistorico = banco.clientes.find(c => c.id === historicoId)
   const [parametros] = useSearchParams()
   const [busca, setBusca] = useState(parametros.get('busca') ?? '')
   const [ordem, setOrdem] = useState<'az' | 'za' | 'recentes'>('az')
@@ -242,6 +247,7 @@ export function Clientes() {
                     {c.nascimento && <p className="flex items-center gap-1.5">Aniversário: {dataCurta(c.nascimento)}</p>}
                   </div>
                 </button>
+                <button onClick={() => { setHistoricoId(c.id); void avaliacoes.atualizarAvaliacoes() }} className="mt-3 flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-linha bg-elevado text-xs font-semibold hover:border-marca"><History className="size-4" /> Ver histórico completo</button>
                 <div className="mt-3 flex items-center justify-between border-t border-linha pt-3">
                   <div className="text-xs text-suave">
                     contratado
@@ -260,6 +266,11 @@ export function Clientes() {
         </div>
       )}
 
+      <div className="mt-5 flex flex-wrap items-center gap-3 text-xs text-suave">
+        <button className="flex min-h-10 items-center gap-2 rounded-lg border border-linha px-3" disabled={avaliacoes.buscando} onClick={() => void avaliacoes.atualizarAvaliacoes()}><RefreshCw className={`size-3.5 ${avaliacoes.buscando ? 'animate-spin' : ''}`} />Atualizar avaliações</button>
+        <span>{avaliacoes.erro || (avaliacoes.atualizadoEm ? `Avaliações consultadas às ${avaliacoes.atualizadoEm} · Atualização a cada 30s` : '')}</span>
+      </div>
+      {clienteHistorico && <HistoricoCliente cliente={clienteHistorico} aoFechar={() => setHistoricoId(null)} />}
       {/* modais */}
       <ModalCliente aberto={modalNovo} aoFechar={() => setModalNovo(false)} />
       <ModalCliente aberto={clienteEdicao !== null} aoFechar={() => setClienteEdicao(null)} inicial={clienteEdicao} />
